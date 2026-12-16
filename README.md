@@ -4,15 +4,19 @@ Keep specs, decisions and runbooks in step with your code. Fix a paragraph witho
 
 Specko is a local-first CLI. It keeps an ordinary Git repository in `.specko/` inside each application worktree. A checkpoint records the application commit that the documents describe. Work offline or share with a team using a separate Git remote. No account, daemon or hosted service required.
 
-**Early preview** · Python 3.10+ · Git 2.31+ · Apache-2.0
+**Early preview** · Go 1.22+ to build · Git 2.31+ · Apache-2.0
 
 ## Try it
 
-Install from source with pipx, or run `python -m pip install .` inside a virtual environment from this repository.
+Install the Go CLI with Git on your PATH.
 
 ```sh
-pipx install git+https://github.com/MattiSig/specko.git
+go install github.com/MattiSig/specko@latest
 ```
+
+Add your Go bin directory to PATH if needed. To build directly from a checkout, run `go build -o specko .`. The resulting binary uses the Go standard library and shells out to Git. The optional animation uses stty for terminal size when available.
+
+**Upgrading from the Python preview?** Reuse your existing .specko directory. Skip init and run `specko status` and `specko show HEAD` on a checkpointed commit. Check which executable is on PATH if both versions are installed.
 
 From an application repository with a commit and a configured Git identity, run these commands on your main branch.
 
@@ -69,4 +73,4 @@ Read the [CLI contract and recovery guide](docs/cli.md) before a team pilot. Try
 
 ## Contributing
 
-Run `python3 -m unittest discover -s tests -v` from this checkout. The tests use temporary repositories and a local bare remote. Keep the core usable with plain Git and no network service.
+Run `go test ./...` and `go vet ./...` from this checkout. The tests use temporary repositories and a local bare remote. Keep the core usable with plain Git and no network service.
