@@ -1,0 +1,9 @@
+version: 1
+project: specko
+repository:
+  id: cli
+knowledge:
+  - id: lore
+    remote: https://github.com/MattiSig/specko-lore.git
+    visibility: public
+    default: true

@@ -1,5 +1,7 @@
 # Give agents the right Markdown
 
+These examples use an unconfigured repository. For specko.yml, see [project commands and path conventions](projects.md).
+
 ## Start with an existing checkout
 
 Run these commands from a trusted Git worktree. No separate knowledge repo is required.

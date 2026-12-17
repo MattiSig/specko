@@ -71,8 +71,9 @@ func (r repo) branch() (string, error) {
 	return name, nil
 }
 
-func matching(app, docs repo) (string, error) {
-	name, err := app.branch()
+func (w workspace) matching() (string, error) {
+	docs := w.docs
+	name, err := w.target()
 	if err != nil {
 		return "", err
 	}

@@ -8,7 +8,12 @@ import (
 
 // Each environment is a separate branch of immutable deployment records.
 // The event tree contains the deployed files, even when rolling back.
-func deploy(app, docs repo, rev, env string) error {
+func (w workspace) deploy(rev, env string) error {
+	app, docs := w.app, w.docs
+	env, err := w.environment(env)
+	if err != nil {
+		return err
+	}
 	name, err := docs.branch()
 	if err != nil {
 		return err
@@ -17,7 +22,7 @@ func deploy(app, docs repo, rev, env string) error {
 	if err != nil {
 		return err
 	}
-	id, err := snapshot(app, docs, code)
+	id, err := w.snapshot(code)
 	if err != nil {
 		return err
 	}
@@ -141,4 +146,37 @@ func (r repo) deployedSnapshot(env string) (string, error) {
 		return "", errors.New("invalid deployment record")
 	}
 	return id, nil
+}
+
+// Inspect the last fetched environment pins without mutating refs.
+func (w workspace) deployments(env string) error {
+	if w.ID == "" || !validID.MatchString(env) {
+		return errors.New("deployments requires a project and an environment ID")
+	}
+	prefix := "refs/heads/specko-env/"
+	if w.Remote != "" {
+		prefix = "refs/remotes/origin/specko-env/"
+	}
+	prefix += w.project + "/"
+	refs, err := w.docs.git("for-each-ref", "--format=%(refname)", prefix)
+	if err != nil {
+		return err
+	}
+	for _, ref := range strings.Fields(refs) {
+		key := strings.TrimPrefix(ref, prefix)
+		component, suffix, ok := strings.Cut(key, "/")
+		if !ok || suffix != env {
+			continue
+		}
+		snapshot, err := w.docs.deployedSnapshot(w.project + "/" + key)
+		if err != nil {
+			return err
+		}
+		code, err := w.docs.git("log", "-1", "--format=%(trailers:key=Code,valueonly)", ref)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s/%s %s code=%s snapshot=%s\n", w.project, component, env, code, snapshot)
+	}
+	return nil
 }

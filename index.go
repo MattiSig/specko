@@ -44,7 +44,23 @@ type catalog struct {
 	Model    string
 }
 
-func openSource(app, docs repo, rev, env, help string) (source, error) {
+func (w workspace) openSource(rev, env, help string) (source, error) {
+	app, docs := w.app, w.docs
+	if w.ID != "" {
+		if err := w.verify(); err != nil {
+			return source{}, err
+		}
+		if help != "" && w.Visibility != "public" {
+			return source{}, errors.New("help mode requires a public source")
+		}
+		if env != "" {
+			var err error
+			env, err = w.environment(env)
+			if err != nil {
+				return source{}, err
+			}
+		}
+	}
 	s := source{repo: app, help: help, model: os.Getenv("SPECKO_EMBED_MODEL")}
 	if rev != "" && env != "" {
 		return s, errors.New("choose --rev or --env")
@@ -60,12 +76,12 @@ func openSource(app, docs repo, rev, env, help string) (source, error) {
 			return s, err
 		}
 		if rev != "" {
-			id, err := snapshot(app, docs, rev)
+			id, err := w.snapshot(rev)
 			s.tree = id
 			return s, err
 		}
 		var err error
-		s.branch, err = matching(app, docs)
+		s.branch, err = w.matching()
 		if err != nil {
 			return s, err
 		}

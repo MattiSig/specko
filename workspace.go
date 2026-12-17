@@ -98,11 +98,12 @@ func (r repo) clean() error {
 	return nil
 }
 
-func follow(app, docs repo, base string) error {
+func (w workspace) follow(base string) error {
+	docs := w.docs
 	if err := docs.clean(); err != nil {
 		return err
 	}
-	name, err := app.branch()
+	name, err := w.target()
 	if err != nil {
 		return err
 	}
@@ -169,8 +170,9 @@ func (r repo) sync(name string, publish bool) error {
 	return nil
 }
 
-func checkpoint(app, docs repo, message string) error {
-	if _, err := matching(app, docs); err != nil {
+func (w workspace) checkpoint(message string) error {
+	app, docs := w.app, w.docs
+	if _, err := w.matching(); err != nil {
 		return err
 	}
 	if err := docs.idle(); err != nil {
@@ -186,16 +188,17 @@ func checkpoint(app, docs repo, message string) error {
 	if _, err := docs.git("add", "-A"); err != nil {
 		return err
 	}
-	return docs.print("commit", "--allow-empty", "-m", message, "-m", "Specko-Code: "+code)
+	return docs.print("commit", "--allow-empty", "-m", message, "-m", w.trailer(code))
 }
 
 // Search only reviewed first-parent history. Never guess an ancestor binding.
-func snapshot(app, docs repo, rev string) (string, error) {
+func (w workspace) snapshot(rev string) (string, error) {
+	app, docs := w.app, w.docs
 	code, err := app.resolve(rev)
 	if err != nil {
 		return "", err
 	}
-	id, err := docs.git("log", "--first-parent", "-1", "--format=%H", "--grep=^Specko-Code: "+code+"$", "HEAD")
+	id, err := docs.git("log", "--first-parent", "-1", "--format=%H", "--grep=^"+w.trailer(code)+"$", "HEAD")
 	if err != nil {
 		return "", err
 	}

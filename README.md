@@ -2,7 +2,7 @@
 
 Keep specs, decisions and runbooks in step with your code. Fix a paragraph without pushing another application commit.
 
-Specko is a local-first CLI. It keeps an ordinary Git repository in `.specko/` inside each application worktree. A checkpoint records the application commit that the documents describe. Work offline or share with a team using a separate Git remote. No account, daemon or hosted service required.
+Specko is a local-first CLI. It keeps independent Git history in `.specko/` inside each application worktree. A checkpoint records the application commit that the documents describe. Work offline or share with a team using a separate Git remote. No account, daemon or hosted service required.
 
 **Early preview** · Go 1.25+ to build · Git 2.31+ · Apache-2.0
 
@@ -18,9 +18,21 @@ Add your Go bin directory to PATH if needed. To build directly from a checkout, 
 
 **Upgrading from the Python preview?** Reuse your existing .specko directory. Skip init and run `specko status` and `specko show HEAD` on a checkpointed commit. Check which executable is on PATH if both versions are installed.
 
+## Explore Specko itself
+
+This checkout tracks [specko.yml](specko.yml). It points at [Specko Lore](https://github.com/MattiSig/specko-lore), the public specs, decisions and roadmap. From the root of a fresh CLI clone:
+
+    go build -o specko .
+    ./specko init
+    ./specko index
+    ./specko context "How does Specko handle multiple repositories?"
+    ./specko read lore/specs/projects.md
+
+See [multi-repository projects](docs/projects.md) for private sources, shared changes and independent deployment pins. Contributors need only read access to explore. Review your target remote before syncing.
+
 ## Search an existing repo
 
-Run in a Git checkout with Markdown. No migration or model key required.
+Run in a Git checkout with Markdown and no specko.yml. No migration or model key required.
 
     specko index
     specko search "deployment"
@@ -29,9 +41,9 @@ Run in a Git checkout with Markdown. No migration or model key required.
 
 The last command starts a read-only stdio server for a trusted agent. Use a **separate restricted process** for customer-facing chat, such as `specko mcp --env production --help-dir help`. It serves approved public articles from the recorded deployment. See [retrieval and chatbot setup](docs/retrieval.md) for branch selection, cache privacy, local embeddings and MCP configuration.
 
-## Start a companion repository
+## Start a single-source companion without specko.yml
 
-From an application repository with a commit and a configured Git identity, run these commands on your main branch.
+The remaining examples use the original single-source layout. From an application repository with a commit and a configured Git identity, run these commands on your main branch.
 
 ```sh
 specko init

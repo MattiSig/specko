@@ -13,7 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func knowledge(app, docs repo, cmd string, args []string) error {
+func knowledge(work []workspace, cmd string, args []string) error {
 	var q query
 	var rev, env, help string
 	jsonOut := false
@@ -61,16 +61,16 @@ func knowledge(app, docs repo, cmd string, args []string) error {
 		q.Path = q.Query
 		q.Query = ""
 	}
-	s, err := openSource(app, docs, rev, env, help)
-	if err != nil {
-		return err
+	if help != "" && len(work) != 1 {
+		return errors.New("select one public --source for help mode")
 	}
-	idx, cache, err := s.build()
+	load := func() (catalog, string, error) { return federate(work, rev, env, help) }
+	idx, cache, err := load()
 	if err != nil {
 		return err
 	}
 	if cmd == "mcp" {
-		return serve(app, docs, s, idx)
+		return serve(load, idx, rev == "" && env == "", help != "")
 	}
 	if cmd == "index" {
 		n := 0
@@ -104,8 +104,8 @@ func knowledge(app, docs repo, cmd string, args []string) error {
 
 // A pinned server never rereads the checkout or accepts a client-selected source.
 // A live development server refreshes before each call and checks branch alignment.
-func serve(app, docs repo, s source, initial catalog) error {
-	if s.help != "" && len(initial.Files) == 0 {
+func serve(load func() (catalog, string, error), initial catalog, live, help bool) error {
+	if help && len(initial.Files) == 0 {
 		return errors.New("no approved public articles in the selected revision")
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "specko", Version: "0.2.0"}, nil)
@@ -120,17 +120,11 @@ func serve(app, docs repo, s source, initial catalog) error {
 		tool := &mcp.Tool{Name: "specko." + mode, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
 		mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, q query) (*mcp.CallToolResult, results, error) {
 			idx := initial
-			if s.tree == "" {
+			if live {
 				mu.Lock()
 				defer mu.Unlock()
-				live, err := openSource(app, docs, "", "", "")
-				if err != nil {
-					return nil, results{}, err
-				}
-				if live.repo != s.repo {
-					return nil, results{}, errors.New("knowledge root changed: restart Specko")
-				}
-				idx, _, err = live.build()
+				var err error
+				idx, _, err = load()
 				if err != nil {
 					return nil, results{}, err
 				}

@@ -1,5 +1,7 @@
 # CLI contract and recovery
 
+These examples use an unconfigured repository. For specko.yml, see [project commands and path conventions](projects.md).
+
 ## Ownership
 
 The application owns its code, executable tests and build inputs. The companion owns editorial content. Existing tracked Markdown stays tracked until you deliberately migrate it. Copy a small collection, checkpoint, sync, restore into another clone and compare bytes before considering removal of originals.

@@ -12,12 +12,15 @@ import (
 const usage = `Specko · Git-backed product knowledge
 
   specko init [--remote URL]         Create or fetch the knowledge workspace
+  specko change create|join ID        Share knowledge across app branches
+  specko change status|leave          Inspect or detach a change
   specko status                      Inspect code and knowledge branches
   specko checkpoint -m MESSAGE       Bind all knowledge changes to HEAD
   specko switch [--from BRANCH]      Follow the application branch
   specko sync                        Fast-forward and push the current branch
   specko show [REV [PATH]]           List or read files from an exact checkpoint
   specko diff BEFORE [AFTER]         Compare checkpoints (AFTER defaults to HEAD)
+  specko deployments NAME            List project deployment pins in this source
   specko deploy REV --env NAME       Record a rollout or rollback
   specko index                       Index local Markdown (no init required)
   specko search QUERY                Find relevant sections
@@ -25,6 +28,7 @@ const usage = `Specko · Git-backed product knowledge
   specko read PATH                   Read indexed sections
   specko related PATH                Follow links and requirement references
   specko mcp                         Serve read-only tools over stdio
+  Projects: --source ID selects one configured knowledge repo
   Retrieval options: --rev REV | --env NAME, --help-dir DIR --budget N --limit N --line N --json
   specko crawl                       Watch Specko cross the terminal`
 
@@ -55,10 +59,17 @@ func run(args []string) error {
 		return err
 	}
 	app := repo(root)
-	docs := repo(filepath.Join(root, ".specko"))
-	switch cmd {
-	case "index", "search", "context", "read", "related", "mcp":
-		return knowledge(app, docs, cmd, args)
+	p, err := config(app)
+	if err != nil {
+		return fmt.Errorf("specko.yml: %w", err)
+	}
+	return projectRun(app, p, cmd, args)
+}
+
+func (w workspace) execute(cmd string, args []string) error {
+	app, docs := w.app, w.docs
+	if cmd == "change" {
+		return w.change(args)
 	}
 	if cmd == "init" {
 		remote, err := option(args, "--remote")
@@ -83,21 +94,21 @@ func run(args []string) error {
 		}
 	case "checkpoint":
 		if len(args) == 2 && (args[0] == "-m" || args[0] == "--message") {
-			return checkpoint(app, docs, args[1])
+			return w.checkpoint(args[1])
 		}
 	case "switch":
 		base, err := option(args, "--from")
 		if err != nil {
 			return err
 		}
-		return follow(app, docs, base)
+		return w.follow(base)
 	case "sync":
 		if len(args) == 0 {
-			name, err := matching(app, docs)
+			name, err := w.matching()
 			if err != nil {
 				return err
 			}
-			return docs.sync(name, true)
+			return docs.sync(name, !w.Readonly)
 		}
 	case "show":
 		if len(args) <= 2 {
@@ -105,7 +116,7 @@ func run(args []string) error {
 			if len(args) > 0 {
 				rev = args[0]
 			}
-			id, err := snapshot(app, docs, rev)
+			id, err := w.snapshot(rev)
 			if err != nil {
 				return err
 			}
@@ -119,23 +130,27 @@ func run(args []string) error {
 			args = append(args, "HEAD")
 		}
 		if len(args) == 2 {
-			before, err := snapshot(app, docs, args[0])
+			before, err := w.snapshot(args[0])
 			if err != nil {
 				return err
 			}
-			after, err := snapshot(app, docs, args[1])
+			after, err := w.snapshot(args[1])
 			if err != nil {
 				return err
 			}
 			return docs.print("diff", before, after, "--")
 		}
+	case "deployments":
+		if len(args) == 1 {
+			return w.deployments(args[0])
+		}
 	case "deploy":
 		if len(args) == 3 {
 			if args[1] == "--env" {
-				return deploy(app, docs, args[0], args[2])
+				return w.deploy(args[0], args[2])
 			}
 			if args[0] == "--env" {
-				return deploy(app, docs, args[2], args[1])
+				return w.deploy(args[2], args[1])
 			}
 		}
 	}
