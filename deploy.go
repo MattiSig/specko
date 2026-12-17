@@ -104,3 +104,41 @@ func (r repo) record(previous, id, message string) (string, error) {
 	}
 	return r.git(append(args, "-p", id, "-m", message)...)
 }
+
+// Resolve the recorded parent, never the latest binding for the same code SHA.
+// Read fetched refs only. A deployment process controls when to refresh origin.
+func (r repo) deployedSnapshot(env string) (string, error) {
+	ref := "specko-env/" + env
+	if _, err := r.git("check-ref-format", "refs/heads/"+ref); err != nil {
+		return "", errors.New("invalid environment name")
+	}
+	remotes, err := r.git("remote")
+	if err != nil {
+		return "", err
+	}
+	prefix := "refs/heads/"
+	if strings.Contains("\n"+remotes+"\n", "\norigin\n") {
+		prefix = "refs/remotes/origin/"
+	}
+	event, err := r.lookup(prefix + ref)
+	if err != nil {
+		return "", err
+	}
+	if event == "" {
+		return "", fmt.Errorf("no deployment for %s in local refs", env)
+	}
+	info, err := r.git("log", "-1", "--format=%P%n%B", event)
+	if err != nil {
+		return "", err
+	}
+	parents, body, _ := strings.Cut(info, "\n")
+	ids := strings.Fields(parents)
+	if len(ids) < 1 || len(ids) > 2 {
+		return "", errors.New("invalid deployment parents")
+	}
+	id := ids[len(ids)-1]
+	if !strings.HasPrefix(body, "Deploy "+env+"\n\nCode: ") || !strings.HasSuffix(body, "\nSnapshot: "+id) {
+		return "", errors.New("invalid deployment record")
+	}
+	return id, nil
+}

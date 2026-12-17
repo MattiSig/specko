@@ -19,6 +19,13 @@ const usage = `Specko · Git-backed product knowledge
   specko show [REV [PATH]]           List or read files from an exact checkpoint
   specko diff BEFORE [AFTER]         Compare checkpoints (AFTER defaults to HEAD)
   specko deploy REV --env NAME       Record a rollout or rollback
+  specko index                       Index local Markdown (no init required)
+  specko search QUERY                Find relevant sections
+  specko context TASK                Include linked evidence and invariants
+  specko read PATH                   Read indexed sections
+  specko related PATH                Follow links and requirement references
+  specko mcp                         Serve read-only tools over stdio
+  Retrieval options: --rev REV | --env NAME, --help-dir DIR --budget N --limit N --line N --json
   specko crawl                       Watch Specko cross the terminal`
 
 func main() {
@@ -49,6 +56,10 @@ func run(args []string) error {
 	}
 	app := repo(root)
 	docs := repo(filepath.Join(root, ".specko"))
+	switch cmd {
+	case "index", "search", "context", "read", "related", "mcp":
+		return knowledge(app, docs, cmd, args)
+	}
 	if cmd == "init" {
 		remote, err := option(args, "--remote")
 		if err != nil {
