@@ -12,7 +12,7 @@ Run these commands from a trusted Git worktree. No separate knowledge repo is re
     specko related docs/invitations.md
     specko read docs/invitations.md --line 18
 
-Use the section start line returned by search. Commands automatically refresh the index. When a companion is present, paths are relative to .specko. Otherwise they are relative to the application root. Live indexing includes tracked edits and untracked, non-ignored Markdown. Hidden paths, vendor, node_modules and symlink files are excluded. Files must be UTF-8 and at most 4 MiB each.
+Use the section start line returned by search. Commands automatically refresh the index. When a companion is present, paths are relative to the external directory printed by specko path. Otherwise they are relative to the application root. Live indexing includes tracked edits and untracked, non-ignored Markdown. Hidden paths, vendor, node_modules and symlink files are excluded. Files must be UTF-8 and at most 4 MiB each.
 
 Markdown headings start sections. Search scores words, exact phrases and title matches. Related documents share Markdown links, backlinks or requirement references such as AUTH-014. Context expands one hop from the highest-ranked document and prioritizes sections with “invariant” in the heading. These are retrieval hints. Verify the relevant sources before editing.
 
@@ -64,7 +64,7 @@ Responses provide revision, hits with path, heading, line, text and match reason
 
 Run a separate process behind the chat backend. Keep the executable, arguments and worktree under operator control. Never expose an unrestricted internal server or arbitrary shell access to a browser.
 
-    git -C .specko fetch --prune origin
+    git -C "$(specko path)" fetch --prune origin
     specko index --env production --help-dir help
     specko mcp --env production --help-dir help
 
@@ -95,4 +95,4 @@ Default search does not call a model. To enable hybrid retrieval, provision a lo
 
 With opt-in enabled, section text and queries go to the local Ollama /api/embed endpoint on 127.0.0.1:11434. Verify your model server's privacy settings. Failed requests surface errors. Unset the variable to return to lexical search. Unchanged sections in a changed file reuse vectors within the same cache. Similarity uses an in-memory cosine scan.
 
-The index command prints the local JSON cache path. Cache files contain plaintext and optional embeddings. Keys separate source directories, live branches, pinned revisions, article scopes and models. Protect the OS account. Remove old cache files after decommissioning a workspace or changing a model under the same name. The cache is disposable. Live queries recheck files and skip parsing unchanged documents. Pinned MCP queries use an in-memory snapshot.
+The index command prints the local JSON cache path. Cache files contain plaintext and optional embeddings. Keys separate source directories, live branches, pinned revisions, article scopes and models. Protect the OS account. Remove old cache files after decommissioning a workspace or changing a model under the same name. Only the indexes directory is disposable. [Git storage](storage.md) contains required objects. Parsed documents and embeddings are reused within the same source, model and audience when their content matches. Live queries recheck files and skip parsing unchanged documents. Pinned MCP queries use an in-memory snapshot.

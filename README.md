@@ -2,7 +2,7 @@
 
 Keep specs, decisions and runbooks in step with your code. Fix a paragraph without pushing another application commit.
 
-Specko is a local-first CLI. It keeps independent Git history in `.specko/` inside each application worktree. A checkpoint records the application commit that the documents describe. Work offline or share with a team using a separate Git remote. No account, daemon or hosted service required.
+Specko is a local-first CLI. It keeps independent Git history outside the application under `~/.specko/`. A checkpoint records the application commit that the documents describe. Work offline or share with a team using a separate Git remote. No account, daemon or hosted service required.
 
 **Early preview** · Go 1.25+ to build · Git 2.31+ · Apache-2.0
 
@@ -16,7 +16,7 @@ go install github.com/MattiSig/specko@latest
 
 Add your Go bin directory to PATH if needed. To build directly from a checkout, run `go build -o specko .`. The binary bundles the Go MCP SDK and Goldmark and uses the installed Git CLI. The optional animation uses stty for terminal size when available.
 
-**Upgrading from the Python preview?** Reuse your existing .specko directory. Skip init and run `specko status` and `specko show HEAD` on a checkpointed commit. Check which executable is on PATH if both versions are installed.
+**Already have an in-repo .specko directory?** Back it up, close editors and run `specko migrate` before using the new version. See [storage and recovery](docs/storage.md) for limitations.
 
 ## Explore Specko itself
 
@@ -24,6 +24,7 @@ This checkout tracks [specko.yml](specko.yml). It points at [Specko Lore](https:
 
     go build -o specko .
     ./specko init
+    ./specko path
     ./specko index
     ./specko context "How does Specko handle multiple repositories?"
     ./specko read lore/specs/projects.md
@@ -47,15 +48,16 @@ The remaining examples use the original single-source layout. From an applicatio
 
 ```sh
 specko init
-mkdir -p .specko/specs
-echo '# Invitations' > .specko/specs/invitations.md
+docs="$(specko path)"
+mkdir -p "$docs/specs"
+echo '# Invitations' > "$(specko path)/specs/invitations.md"
 specko status
 specko checkpoint -m "Describe invitations"
 specko show HEAD specs/invitations.md
 git status --short
 ```
 
-Specko adds a local exclusion to Git's info/exclude when needed. It leaves tracked files alone. Every checkpoint captures **all non-ignored changes** in the companion, including deletions. Review them first. Keep secrets and customer conversations out of it.
+Specko stores a workspace ID in local Git metadata. It adds no files to your application tree. Every checkpoint captures **all non-ignored changes** in the companion, including deletions. Review them first. Keep secrets and customer conversations out of it.
 
 ## Follow a feature
 
@@ -63,7 +65,7 @@ Specko adds a local exclusion to Git's info/exclude when needed. It leaves track
 git switch -c feature/expiry
 specko switch --from main
 # Implement the feature and commit your application changes first.
-echo 'Invitations expire after 24 hours.' >> .specko/specs/invitations.md
+echo 'Invitations expire after 24 hours.' >> "$(specko path)/specs/invitations.md"
 specko checkpoint -m "Specify expiry"
 specko diff main HEAD
 ```
@@ -77,11 +79,13 @@ On a machine with Git, create a separate bare repository. Use a private remote f
 ```sh
 git init --bare -b main "$HOME/knowledge.git"
 # From the application root, on main with the matching knowledge branch
-git -C .specko remote add origin "$HOME/knowledge.git"
+git -C "$(specko path)" remote add origin "$HOME/knowledge.git"
 specko sync
 ```
 
 In another application clone on the same machine, start on main and run `specko init --remote "$HOME/knowledge.git"`. Across machines use your trusted SSH URL instead of that path. Your Git server controls access. Sync each branch you want to share.
+
+To receive changes without pushing, run `specko pull` once or `specko watch --interval 1m` while working. The watcher stops on dirty files or divergence. See [storage and recovery](docs/storage.md) for multi-project isolation and backups.
 
 ## Record a rollout
 
@@ -89,7 +93,7 @@ After a successful deployment, from a synced knowledge branch, run:
 
 ```sh
 specko deploy "$DEPLOYED_SHA" --env production
-git -C .specko log --first-parent --oneline specko-env/production
+git -C "$(specko path)" log --first-parent --oneline specko-env/production
 ```
 
 Use the exact deployed application SHA. No tag needed. This records the rollout and pushes its knowledge history if origin exists. It never deploys the application. The same command with an older SHA records a rollback. Use a single ordered deployment writer per environment.

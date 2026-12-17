@@ -41,7 +41,7 @@ func TestProjectSources(t *testing.T) {
 	f.reject("index", "--source", "private")
 	f.cli("init", "--source", "private")
 	for _, name := range []string{"private", "lore"} {
-		put(t, filepath.Join(f.app, ".specko", name, "guide.md"), "shared "+name)
+		put(t, filepath.Join(f.cli("path", "--source", name), "guide.md"), "shared "+name)
 	}
 	f.cli("checkpoint", "-m", "public")
 	f.cli("sync")
@@ -61,7 +61,7 @@ func TestProjectSources(t *testing.T) {
 	f.reject("read", "private/guide.md", "--source", "lore")
 	f.reject("index", "--help-dir", "help", "--rev", "HEAD", "--source", "private")
 	f.reject("index", "--source", "../private")
-	f.git("-C", ".specko/private", "remote", "set-url", "--push", "origin", f.remote)
+	f.git("-C", f.cli("path", "--source", "private"), "remote", "set-url", "--push", "origin", f.remote)
 	f.reject("sync", "--source", "private")
 }
 
@@ -71,7 +71,7 @@ func TestComponentPinsAndSharedChange(t *testing.T) {
 	second := filepath.Join(f.root, "web")
 	f.git("clone", first, second)
 	note := func(body string) {
-		put(t, filepath.Join(f.app, ".specko", "lore", "spec.md"), body)
+		put(t, filepath.Join(f.cli("path"), "spec.md"), body)
 		f.cli("checkpoint", "-m", body)
 		f.cli("sync")
 	}
@@ -132,9 +132,10 @@ func TestProjectGuards(t *testing.T) {
 	f.reject("checkpoint", "-m", "no", "--source", "private")
 	f.reject("deploy", "HEAD", "--env", "production", "--source", "private")
 	f.app = filepath.Join(f.root, "app")
+	old := f.cli("path")
 	configure(f, "legacy")
 	f.reject("init")
-	f.assert(f.git("-C", ".specko", "show", "HEAD:spec.md"), "original")
+	f.assert(f.git("-C", old, "show", "HEAD:spec.md"), "original")
 }
 
 func TestConfiguredHelpIsolation(t *testing.T) {
@@ -142,7 +143,7 @@ func TestConfiguredHelpIsolation(t *testing.T) {
 	f.cli("init", "--source", "private")
 	header := "---\ntype: article\nstatus: approved\nvisibility: public\n---\n"
 	for _, source := range []string{"private", "lore"} {
-		put(t, filepath.Join(f.app, ".specko", source, "help", "billing.md"), header+"Billing "+source)
+		put(t, filepath.Join(f.cli("path", "--source", source), "help", "billing.md"), header+"Billing "+source)
 		f.cli("checkpoint", "-m", "article", "--source", source)
 	}
 	f.reject("index", "--rev", "HEAD", "--help-dir", "help")

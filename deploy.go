@@ -64,7 +64,7 @@ func (w workspace) deploy(rev, env string) error {
 }
 
 func (r repo) deploymentBase(name, env, local string) (string, error) {
-	if _, err := r.git("fetch", "--prune", "origin"); err != nil {
+	if err := r.fetch(); err != nil {
 		return "", err
 	}
 	upstream, err := r.lookup("refs/remotes/origin/" + name)

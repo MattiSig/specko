@@ -25,6 +25,7 @@ type fixture struct {
 func setup(t *testing.T) *fixture {
 	t.Helper()
 	root := t.TempDir()
+	t.Setenv("SPECKO_HOME", filepath.Join(root, "storage"))
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func (f *fixture) cli(args ...string) string    { f.t.Helper(); return f.call(fa
 func (f *fixture) reject(args ...string) string { f.t.Helper(); return f.call(true, f.binary, args...) }
 func (f *fixture) write(text string) {
 	f.t.Helper()
-	if err := os.WriteFile(filepath.Join(f.app, ".specko", "spec.md"), []byte(text), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(f.cli("path"), "spec.md"), []byte(text), 0644); err != nil {
 		f.t.Fatal(err)
 	}
 }
@@ -153,8 +154,8 @@ func TestDeployRepeatAndRollback(t *testing.T) {
 	f.cli("sync")
 	second := deploy("HEAD")
 	rollback := deploy(f.base)
-	f.assert(f.git("-C", ".specko", "rev-parse", rollback+"^"), second)
-	f.assert(f.git("-C", ".specko", "show", rollback+":spec.md"), "original")
+	f.assert(f.git("-C", f.cli("path"), "rev-parse", rollback+"^"), second)
+	f.assert(f.git("-C", f.cli("path"), "show", rollback+":spec.md"), "original")
 }
 
 func TestLocalWorktree(t *testing.T) {
@@ -184,7 +185,7 @@ func TestFeatureIntegration(t *testing.T) {
 	f.git("switch", "main")
 	f.cli("switch")
 	f.git("merge", "--no-ff", "-m", "integrate", "expiry")
-	f.git("-C", ".specko", "merge", "--no-ff", "-m", "review", "expiry")
+	f.git("-C", f.cli("path"), "merge", "--no-ff", "-m", "review", "expiry")
 	f.reject("show")
 	f.cli("checkpoint", "-m", "integrated")
 	f.assert(f.cli("show", "HEAD", "spec.md"), "24 hours")
@@ -193,15 +194,15 @@ func TestFeatureIntegration(t *testing.T) {
 
 func TestUnresolvedMerge(t *testing.T) {
 	f := setup(t)
-	f.git("-C", ".specko", "switch", "-c", "other")
+	f.git("-C", f.cli("path"), "switch", "-c", "other")
 	f.write("other")
-	f.git("-C", ".specko", "commit", "-am", "other")
-	f.git("-C", ".specko", "switch", "main")
+	f.git("-C", f.cli("path"), "commit", "-am", "other")
+	f.git("-C", f.cli("path"), "switch", "main")
 	f.write("local")
 	f.cli("checkpoint", "-m", "local")
-	f.call(true, "git", "-C", ".specko", "merge", "other")
+	f.call(true, "git", "-C", f.cli("path"), "merge", "other")
 	f.reject("checkpoint", "-m", "unresolved")
-	if f.git("-C", ".specko", "ls-files", "-u") == "" {
+	if f.git("-C", f.cli("path"), "ls-files", "-u") == "" {
 		t.Fatal("lost conflict")
 	}
 }

@@ -18,7 +18,7 @@ knowledge:
     optional: true
 ```
 
-Review specko.yml before running init in any clone. Only use trusted remotes. Each source is an ordinary repository in .specko/ID. Use HTTPS, SSH or an absolute path to a separate bare Git repository. Omit remote for local-only storage. Keep credentials outside config. IDs are lowercase letters and digits with optional hyphens and underscores, up to 63 characters. Choose one required writable default. Visibility defaults to private. Configure readonly: true for a reference source. Only Git server permissions enforce access outside the CLI.
+Review specko.yml before running init in any clone. Only use trusted remotes. Each source is an ordinary repository at the external path printed by specko path --source ID. Use HTTPS, SSH or an absolute path to a separate bare Git repository. Omit remote for local-only storage. Keep credentials outside config. IDs are lowercase letters and digits with optional hyphens and underscores, up to 63 characters. Choose one required writable default. Visibility defaults to private. Configure readonly: true for a reference source. Only Git server permissions enforce access outside the CLI.
 
 ## Onboard
 
@@ -35,7 +35,7 @@ Init creates required sources. Optional sources require explicit initialization.
 | --- | --- |
 | status, switch | All initialized sources |
 | index, search, read, related, context, mcp | All initialized sources with prefixed paths |
-| checkpoint, show, diff, sync, deploy, deployments, change | Default source only |
+| path, checkpoint, show, diff, pull, watch, sync, deploy, deployments, change | Default source only |
 
 Use --source ID to narrow any command. For show, paths are relative to the selected source. For retrieval, paths include the source ID even when narrowed. Pinned searches require an exact binding or deployment in **every selected source**. Select a single source when another has no matching record. A read-only sync fetches and fast-forwards without pushing.
 
@@ -45,7 +45,7 @@ In the API checkout, start from a clean main companion, then:
 
     git switch -c api/returns
     specko change create refunds
-    # Implement and commit the API change, edit .specko/product/specs/returns.md
+    # Implement and commit the API change, edit "$(specko path --source product)/specs/returns.md"
     specko checkpoint -m "Describe refund calculation"
     specko sync
 
@@ -60,7 +60,7 @@ In the web checkout:
 
 The shared identity is a Git branch named specko-change/shop/refunds. The local association lives in the selected companion's Git config for the current app branch. Each checkpoint records Specko-Code: shop/api@SHA or shop/web@SHA in that source. This includes the component name and SHA in the remote's history. Use a private source for private bindings. Sync before editing, inspect change status and reconcile divergent histories with Git. Unrelated sources follow their own app branch via specko switch --source staff --from main.
 
-To integrate, switch the application back to main, run specko switch, then review and merge the shared knowledge branch in .specko/product. Coordinate one knowledge merge, then sync and checkpoint each final application SHA separately. Use change leave on the original feature branch to detach its association and select or create that branch locally. No remote branches are deleted. There is no automatic PR or merge handling.
+To integrate, switch the application back to main, run specko switch, then review and merge the shared knowledge branch at the directory printed by specko path --source product. Coordinate one knowledge merge, then sync and checkpoint each final application SHA separately. Use change leave on the original feature branch to detach its association and select or create that branch locally. No remote branches are deleted. There is no automatic PR or merge handling.
 
 ## Releases and agents
 
@@ -74,6 +74,6 @@ Use one MCP process per worktree. Only trusted maintainers should use the combin
 
 ## Migration and recovery
 
-With no specko.yml, legacy behavior is unchanged. For an existing .specko/.git, first back up the entire workspace including uncommitted changes, sync all branches and verify a restore separately. Move that directory intact outside the checkout, then initialize the configured sources. For unpublished local-only history use a separate bare mirror as the configured remote. Preserve the backup. Existing unqualified bindings and deployment refs stay in the old history. Review and checkpoint required revisions again under the new component ID.
+For existing nested repositories, keep the same specko.yml during [migration](storage.md). To convert from a single source to a configured project, preserve the original checkout and use a fresh application clone. Initialize the new project from the separately backed-up knowledge remote. Existing unqualified bindings stay in the old history. Review and checkpoint required revisions under the new component ID.
 
 If a switch fails partway, inspect specko status and retry the affected source explicitly. For a changed remote or source identity, preserve the old checkout and verify the replacement before reinitializing. Never remove the only copy of unsynced work.

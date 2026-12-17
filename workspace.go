@@ -12,21 +12,17 @@ func initWorkspace(app, docs repo, remote string) error {
 	if strings.HasPrefix(remote, "-") {
 		return errors.New("invalid remote")
 	}
+	if remote != "" && !filepath.IsAbs(remote) && !strings.Contains(remote, ":") {
+		return errors.New("use an absolute path for a local Git remote")
+	}
 	name, err := app.branch()
 	if err != nil {
 		return err
 	}
-	tracked, err := app.git("ls-files", "--", ".specko")
-	if err != nil {
-		return err
+	if _, err := os.Lstat(string(docs)); !os.IsNotExist(err) {
+		return errors.New("refusing to overwrite an existing knowledge checkout")
 	}
-	if _, err := os.Lstat(string(docs)); !os.IsNotExist(err) || tracked != "" {
-		return errors.New("refusing to overwrite an existing or tracked .specko path")
-	}
-	if err := app.exclude(); err != nil {
-		return err
-	}
-	if _, err := app.git("init", "-b", name, ".specko"); err != nil {
+	if _, err := app.git("init", "-b", name, string(docs)); err != nil {
 		return err
 	}
 	if remote != "" {
@@ -41,41 +37,11 @@ func initWorkspace(app, docs repo, remote string) error {
 	return nil
 }
 
-func (app repo) exclude() error {
-	ignored, err := app.check("check-ignore", "-q", ".specko/")
-	if err != nil || ignored {
-		return err
-	}
-	path, err := app.git("rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
-	}
-	_, writeErr := f.WriteString("\n/.specko/\n")
-	if err := errors.Join(writeErr, f.Close()); err != nil {
-		return err
-	}
-	ignored, err = app.check("check-ignore", "-q", ".specko/")
-	if err != nil {
-		return err
-	}
-	if !ignored {
-		return errors.New("exclude /.specko/ in the application first")
-	}
-	return nil
-}
-
 func (r repo) idle() error {
 	for _, file := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"} {
 		_, err := os.Lstat(filepath.Join(string(r), ".git", file))
 		if err == nil {
-			return errors.New("finish the Git operation in .specko first")
+			return errors.New("finish the Git operation in the knowledge checkout first")
 		}
 		if !os.IsNotExist(err) {
 			return err
@@ -134,7 +100,7 @@ func (r repo) sync(name string, publish bool) error {
 	if err := r.clean(); err != nil {
 		return err
 	}
-	if _, err := r.git("fetch", "--prune", "origin"); err != nil {
+	if err := r.fetch(); err != nil {
 		return err
 	}
 	ref := "refs/heads/" + name

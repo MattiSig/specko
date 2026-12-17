@@ -6,11 +6,11 @@ These examples use an unconfigured repository. For specko.yml, see [project comm
 
 The application owns its code, executable tests and build inputs. The companion owns editorial content. Existing tracked Markdown stays tracked until you deliberately migrate it. Copy a small collection, checkpoint, sync, restore into another clone and compare bytes before considering removal of originals.
 
-Run commands from the application, outside .specko. Each worktree has an independent companion. A Git identity configured only in the parent repository does not carry over. Configure the companion directly with git -C .specko config if necessary.
+Run commands from the application root. Each worktree has an independent companion. A Git identity configured only in the parent repository does not carry over. Configure the companion directly with git -C "$(specko path)" config if necessary.
 
 ## Required behavior
 
-- **CLI-01 · Isolation.** Init refuses an existing .specko path. A checkpoint never changes the application index or HEAD. The app's local exclude file can be shared by linked worktrees.
+- **CLI-01 · Isolation.** Init refuses an existing .specko path. A checkpoint never changes the application index or HEAD. The worktree-specific Git admin directory holds an ID pointing to external storage. See [migration and recovery](storage.md).
 - **CLI-02 · Binding.** A companion commit records the full app SHA in a Specko-Code trailer. Show and diff use the newest exact match on the current knowledge branch's first-parent history. A missing match is an error. Repeating a checkpoint on the same SHA preserves the earlier revision in Git history.
 - **CLI-03 · Branches.** Checkpoint and sync require matching branch names. Switch selects a local branch, then a fetched remote branch, then an explicitly supplied knowledge base. Start new projects on the default branch. For a new worktree on a feature branch, initialize with the shared remote and use specko switch --from origin/main if the feature has no knowledge branch yet.
 - **CLI-04 · Collaboration.** Sync fetches origin, fast-forwards if possible and pushes the current branch without force. Dirty or diverged work requires review. No automatic application merge, conflict resolution or cherry-pick mapping.
@@ -21,13 +21,13 @@ Run commands from the application, outside .specko. Each worktree has an indepen
 After integrating feature/expiry into application main, switch the companion to main too. Merge the reviewed companion branch separately. Use origin/feature/expiry if the branch only exists on the remote after fetching.
 
     specko switch
-    git -C .specko merge --no-ff feature/expiry
+    git -C "$(specko path)" merge --no-ff feature/expiry
     specko checkpoint -m "Bind the integrated expiry behavior"
     specko sync
 
-If a merge conflicts, inspect git -C .specko status. Edit the affected files, stage only resolved paths inside the companion, and finish with git -C .specko merge --continue. To cancel an in-progress merge use git -C .specko merge --abort. Make the binding checkpoint after completing the merge.
+If a merge conflicts, inspect git -C "$(specko path)" status. Edit the affected files, stage only resolved paths inside the companion, and finish with git -C "$(specko path)" merge --continue. To cancel an in-progress merge use git -C "$(specko path)" merge --abort. Make the binding checkpoint after completing the merge.
 
-If sync stops on divergence, inspect git -C .specko log --left-right --oneline HEAD...origin/main. Review and merge origin/main inside the companion, then checkpoint against the correct app revision and sync again. Never force-push to resolve a disagreement.
+If sync stops on divergence, inspect git -C "$(specko path)" log --left-right --oneline HEAD...origin/main. Review and merge origin/main inside the companion, then checkpoint against the correct app revision and sync again. Never force-push to resolve a disagreement.
 
 ## Limits
 

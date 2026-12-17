@@ -172,9 +172,6 @@ func (w workspace) initialize() error {
 	if err != nil {
 		return err
 	}
-	if err := w.app.exclude(); err != nil {
-		return err
-	}
 	if _, err = w.app.git("init", "-b", branch, string(w.docs)); err != nil {
 		return err
 	}
@@ -198,7 +195,32 @@ func (w workspace) initialize() error {
 
 // Reads aggregate sources. Writes and deployments always target one source.
 func projectRun(app repo, p project, cmd string, args []string) error {
-	root := filepath.Join(string(app), ".specko")
+	old := filepath.Join(string(app), ".specko")
+	if cmd != "migrate" {
+		if _, err := os.Lstat(old); !os.IsNotExist(err) {
+			return errors.New("existing .specko detected; run specko migrate before continuing")
+		}
+	}
+	root, err := workspaceRoot(app, cmd == "init" || cmd == "migrate")
+	if err != nil {
+		return err
+	}
+	if root == "" && !(p.Version == 0 && retrieval(cmd)) {
+		return errors.New("run specko init first")
+	}
+	if root != "" && cmd != "mcp" {
+		unlock, err := lockFile(filepath.Join(filepath.Dir(root), "workspace.lock"))
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	if cmd == "migrate" {
+		if len(args) != 0 {
+			return errors.New("usage: specko migrate")
+		}
+		return migrate(app, p, old, root)
+	}
 	selected := ""
 	for i, arg := range args {
 		if arg == "--source" {
@@ -224,18 +246,11 @@ func projectRun(app repo, p project, cmd string, args []string) error {
 		return errors.New("unsafe .specko path")
 	}
 	if _, err := os.Lstat(filepath.Join(root, ".git")); !os.IsNotExist(err) {
-		return errors.New("legacy .specko detected: preserve it and follow docs/projects.md before migrating")
+		return errors.New("single-source checkout detected; preserve it and follow docs/projects.md before changing layouts")
 	}
 	if cmd == "init" {
 		if len(args) != 0 {
 			return errors.New("configured init uses specko.yml; choose --source ID to initialize one")
-		}
-		tracked, err := app.git("ls-files", "--", ".specko")
-		if err != nil {
-			return err
-		}
-		if tracked != "" {
-			return errors.New("refusing tracked .specko paths")
 		}
 	}
 	var work []workspace

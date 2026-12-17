@@ -75,7 +75,7 @@ func (w workspace) change(args []string) error {
 	id := args[1]
 	branch := "specko-change/" + w.project + "/" + id
 	if w.Remote != "" {
-		if _, err := w.docs.git("fetch", "--prune", "origin"); err != nil {
+		if err := w.docs.fetch(); err != nil {
 			return err
 		}
 	}

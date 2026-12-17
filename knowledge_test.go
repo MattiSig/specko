@@ -60,8 +60,8 @@ func TestPlainCheckout(t *testing.T) {
 func TestLinkedContext(t *testing.T) {
 	f := knowledgeTest(t)
 	f.write("# Pausing\nPause subscriptions. BIL-014\n[Guide](guide.md)\n## Invariants\nNever double bill.")
-	put(t, filepath.Join(f.app, ".specko", "guide.md"), "Customer guide")
-	put(t, filepath.Join(f.app, ".specko", "adr.md"), "Rationale for BIL-014")
+	put(t, filepath.Join(f.cli("path"), "guide.md"), "Customer guide")
+	put(t, filepath.Join(f.cli("path"), "adr.md"), "Rationale for BIL-014")
 	for _, want := range []string{"Never double bill", "Customer guide", "Rationale"} {
 		if !strings.Contains(f.cli("context", "pausing"), want) {
 			t.Fatal(want)
@@ -113,13 +113,13 @@ func TestHelpMCP(t *testing.T) {
 		"help/gated.md":    strings.Replace(header, "status:", "plan: pro\nstatus:", 1) + "Billing secret",
 		"other/public.md":  header + "Billing secret",
 	} {
-		put(t, filepath.Join(f.app, ".specko", name), body)
+		put(t, filepath.Join(f.cli("path"), name), body)
 	}
 	f.cli("checkpoint", "-m", "help")
 	f.cli("sync")
 	f.cli("deploy", "HEAD", "--env", "production")
 	f.reject("index", "--help-dir", "help")
-	put(t, filepath.Join(f.app, ".specko", "help/public.md"), header+"Billing secret")
+	put(t, filepath.Join(f.cli("path"), "help/public.md"), header+"Billing secret")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, f.binary, "mcp", "--env", "production", "--help-dir", "help")
@@ -185,7 +185,7 @@ func TestHybridEmbeddingCache(t *testing.T) {
 	embeddingURL = mock.URL
 	defer func() { embeddingURL = previous }()
 	f.write("# Cancel\nStop service\n## Billing\nView invoice")
-	s := source{repo: repo(filepath.Join(f.app, ".specko")), model: "mock"}
+	s := source{repo: repo(f.cli("path")), model: "mock"}
 	for range 2 {
 		if _, _, err := s.build(); err != nil {
 			t.Fatal(err)

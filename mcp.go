@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,6 +67,38 @@ func knowledge(work []workspace, cmd string, args []string) error {
 		return errors.New("select one public --source for help mode")
 	}
 	load := func() (catalog, string, error) { return federate(work, rev, env, help) }
+	if cmd == "mcp" {
+		app := work[0].app
+		original, err := config(app)
+		if err != nil {
+			return err
+		}
+		root, err := workspaceRoot(app, false)
+		if err != nil {
+			return err
+		}
+		load = func() (catalog, string, error) {
+			if root != "" {
+				unlock, err := lockFile(filepath.Join(filepath.Dir(root), "workspace.lock"))
+				if err != nil {
+					return catalog{}, "", err
+				}
+				defer unlock()
+			}
+			now, err := config(app)
+			if err != nil {
+				return catalog{}, "", err
+			}
+			current, err := workspaceRoot(app, false)
+			if err != nil {
+				return catalog{}, "", err
+			}
+			if !reflect.DeepEqual(now, original) || current != root {
+				return catalog{}, "", errors.New("workspace changed; restart Specko MCP")
+			}
+			return federate(work, rev, env, help)
+		}
+	}
 	idx, cache, err := load()
 	if err != nil {
 		return err

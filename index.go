@@ -20,11 +20,12 @@ import (
 )
 
 type source struct {
-	branch string
-	repo   repo
-	tree   string // empty for the working tree
-	help   string
-	model  string
+	namespace string
+	branch    string
+	repo      repo
+	tree      string // empty for the working tree
+	help      string
+	model     string
 }
 type section struct {
 	Path    string    `json:"path"`
@@ -70,6 +71,13 @@ func (w workspace) openSource(rev, env, help string) (source, error) {
 	}
 	if isDir(string(docs)) && isDir(filepath.Join(string(docs), ".git")) {
 		s.repo = docs
+		if w.ID != "" && w.Remote != "" {
+			s.namespace = w.project + "/" + w.ID + "/" + w.Visibility + "\x00" + w.Remote
+		} else if w.ID == "" {
+			if remote, e := docs.git("remote", "get-url", "origin"); e == nil {
+				s.namespace = "standalone\x00" + remote
+			}
+		}
 		if env != "" {
 			id, err := docs.deployedSnapshot(env)
 			s.tree = id
@@ -165,11 +173,14 @@ func (s source) build() (catalog, string, error) {
 		}
 	}
 	fail := func(err error) (catalog, string, error) { return catalog{}, "", err }
-	dir, err := os.UserCacheDir()
+	dir, err := home()
 	if err != nil {
 		return fail(err)
 	}
-	dir = filepath.Join(dir, "specko")
+	if s.namespace == "" {
+		s.namespace = string(s.repo)
+	}
+	dir = filepath.Join(dir, "indexes", digest("v1\x00"+s.namespace+"\x00"+s.help+"\x00"+s.model))
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return fail(err)
 	}
@@ -248,24 +259,11 @@ func (s source) build() (catalog, string, error) {
 			continue
 		}
 		changed = true
-		parts := splitMarkdown(name, data)
-		if s.model != "" {
-			reused := map[string][]float64{}
-			for _, part := range prev.Sections {
-				reused[part.Text] = part.Vector
-			}
-			for i, part := range parts {
-				vec := reused[part.Text]
-				if len(vec) == 0 {
-					vec, err = embed(s.model, part.Text)
-					if err != nil {
-						return fail(err)
-					}
-				}
-				parts[i].Vector = vec
-			}
+		doc, err := s.chunk(dir, name, hash, data)
+		if err != nil {
+			return fail(err)
 		}
-		idx.Files[name] = document{hash, parts}
+		idx.Files[name] = doc
 	}
 	if s.tree == "" && s.branch != "" {
 		current, err := s.repo.git("symbolic-ref", "--short", "-q", "HEAD")
@@ -274,16 +272,7 @@ func (s source) build() (catalog, string, error) {
 		}
 	}
 	if changed || len(idx.Files) != len(old.Files) {
-		f, err := os.CreateTemp(dir, "index-*")
-		if err != nil {
-			return fail(err)
-		}
-		defer os.Remove(f.Name())
-		err = json.NewEncoder(f).Encode(idx)
-		if err = errors.Join(err, f.Close()); err != nil {
-			return fail(err)
-		}
-		if err = os.Rename(f.Name(), cache); err != nil {
+		if err := storeJSON(cache, idx); err != nil {
 			return fail(err)
 		}
 	}
@@ -329,4 +318,56 @@ func splitMarkdown(name string, data []byte) []section {
 	})
 	flush(len(data))
 	return result
+}
+
+// Share immutable parsed sections across checkouts. Paths affect relative links,
+// while an embedding depends only on its model, access scope and source text.
+func (s source) chunk(dir, name, hash string, data []byte) (document, error) {
+	file := filepath.Join(dir, "doc-"+digest(name+"\x00"+hash))
+	var doc document
+	if b, err := os.ReadFile(file); err == nil && json.Unmarshal(b, &doc) == nil && doc.Digest == hash {
+		return doc, nil
+	}
+	doc = document{hash, splitMarkdown(name, data)}
+	if s.model != "" {
+		for i, part := range doc.Sections {
+			v, err := s.vector(dir, part.Text)
+			if err != nil {
+				return document{}, err
+			}
+			doc.Sections[i].Vector = v
+		}
+	}
+	return doc, storeJSON(file, doc)
+}
+
+func (s source) vector(dir, text string) ([]float64, error) {
+	key := digest(text)
+	file := filepath.Join(dir, "vector-"+key)
+	unlock, err := lockFile(filepath.Join(dir, "lock-"+key[:2]))
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	var v []float64
+	if b, err := os.ReadFile(file); err == nil && json.Unmarshal(b, &v) == nil && len(v) > 0 {
+		return v, nil
+	}
+	v, err = embed(s.model, text)
+	if err != nil {
+		return nil, err
+	}
+	return v, storeJSON(file, v)
+}
+
+func storeJSON(dest string, value any) error {
+	f, err := os.CreateTemp(filepath.Dir(dest), "tmp-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if err := errors.Join(json.NewEncoder(f).Encode(value), f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), dest)
 }

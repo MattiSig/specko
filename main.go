@@ -11,6 +11,10 @@ import (
 
 const usage = `Specko · Git-backed product knowledge
 
+  specko pull                        Fetch and fast-forward without pushing
+  specko watch [--interval 1m]       Periodically pull a clean checkout
+  specko path                        Print the external knowledge directory
+  specko migrate                     Move an existing nested workspace outside the app
   specko init [--remote URL]         Create or fetch the knowledge workspace
   specko change create|join ID        Share knowledge across app branches
   specko change status|leave          Inspect or detach a change
@@ -63,6 +67,9 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("specko.yml: %w", err)
 	}
+	if cmd == "watch" {
+		return watch(app, p, args)
+	}
 	return projectRun(app, p, cmd, args)
 }
 
@@ -82,6 +89,11 @@ func (w workspace) execute(cmd string, args []string) error {
 		return errors.New("run specko init from the application first")
 	}
 	switch cmd {
+	case "path":
+		if len(args) == 0 {
+			fmt.Println(docs)
+			return nil
+		}
 	case "status":
 		if len(args) == 0 {
 			code, err := app.git("status", "--short", "--branch")
@@ -102,13 +114,13 @@ func (w workspace) execute(cmd string, args []string) error {
 			return err
 		}
 		return w.follow(base)
-	case "sync":
+	case "sync", "pull":
 		if len(args) == 0 {
 			name, err := w.matching()
 			if err != nil {
 				return err
 			}
-			return docs.sync(name, !w.Readonly)
+			return docs.sync(name, cmd == "sync" && !w.Readonly)
 		}
 	case "show":
 		if len(args) <= 2 {
