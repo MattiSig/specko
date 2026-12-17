@@ -35,7 +35,7 @@ Init creates required sources. Optional sources require explicit initialization.
 | --- | --- |
 | status, switch | All initialized sources |
 | index, search, read, related, context, mcp | All initialized sources with prefixed paths |
-| path, checkpoint, show, diff, pull, watch, sync, deploy, deployments, change | Default source only |
+| path, checkpoint, show, diff, pull, watch, sync, deploy, deployments, publish, publication, change | Default source only |
 
 Use --source ID to narrow any command. For show, paths are relative to the selected source. For retrieval, paths include the source ID even when narrowed. Pinned searches require an exact binding or deployment in **every selected source**. Select a single source when another has no matching record. A read-only sync fetches and fast-forwards without pushing.
 

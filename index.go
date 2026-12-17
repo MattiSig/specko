@@ -79,8 +79,8 @@ func (w workspace) openSource(rev, env, help string) (source, error) {
 			}
 		}
 		if env != "" {
-			id, err := docs.deployedSnapshot(env)
-			s.tree = id
+			view, err := docs.releaseView(env)
+			s.tree = view.effective
 			return s, err
 		}
 		if rev != "" {

@@ -27,13 +27,13 @@ Suppose main and feature/expiry both start at code A. Each has a different knowl
 | Developer editing a proposal | Default live view | Current files including unsaved-to-Git edits |
 | Agent in feature/expiry | --rev A | Latest exact binding on that knowledge branch's first-parent history |
 | Reviewer on main | --rev A | Corrected binding on main |
-| Help bot | --env production --help-dir help | Snapshot originally selected by the deployment record |
+| Help bot | --env production --help-dir help | Effective publication for that deployment, initially the original snapshot |
 
 Use a separate worktree and MCP process per concurrent agent. The live server refreshes on each call. If the application and companion branch names disagree, run specko switch first. Switching both branches changes the live view. A live read is not transactional across files. Use a pinned view for reproducible queries.
 
 Without a companion, --rev resolves an ordinary Git commit. With a companion, it resolves an application commit and requires an exact checkpoint on the checked-out knowledge history. After a squash or rebase make a new checkpoint. A missing mapping is an error. Passing another branch's name as --rev only selects its code SHA. To search its distinct knowledge history use that branch's worktree.
 
-With --env, Specko reads the local deployment ref, or the fetched origin tracking ref when origin exists. It checks the deployment message and uses the recorded snapshot parent. No automatic fetch occurs. Use one ordered deployment writer. Refresh refs and restart pinned servers after deployments, withdrawals, corrections or rollbacks. Recording a new checkpoint alone does not publish it.
+With --env, Specko reads the local deployment ref, or the fetched origin tracking ref when origin exists. It starts at the recorded deployment snapshot and applies a [publication](publication.md) only for that exact event. No automatic fetch occurs. Use one ordered deployment writer. Refresh refs and restart pinned servers after deployments, withdrawals, corrections or rollbacks. Recording a new checkpoint alone does not publish it.
 
 ## Connect an MCP client
 

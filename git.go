@@ -65,6 +65,9 @@ func (r repo) branch() (string, error) {
 		return "", errors.New("switch to a named branch first")
 	}
 	name := strings.TrimPrefix(ref, "refs/heads/")
+	if name == "specko-pub" || strings.HasPrefix(name, "specko-pub/") {
+		return "", errors.New("specko-pub is reserved for publication history")
+	}
 	if name == "specko-env" || strings.HasPrefix(name, "specko-env/") {
 		return "", errors.New("specko-env is reserved for deployment history")
 	}

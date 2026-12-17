@@ -3,12 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 )
 
 // Each environment is a separate branch of immutable deployment records.
 // The event tree contains the deployed files, even when rolling back.
-func (w workspace) deploy(rev, env string) error {
+func (w workspace) deploy(rev, env, pinned string) error {
 	app, docs := w.app, w.docs
 	env, err := w.environment(env)
 	if err != nil {
@@ -22,7 +23,19 @@ func (w workspace) deploy(rev, env string) error {
 	if err != nil {
 		return err
 	}
-	id, err := w.snapshot(code)
+	var id string
+	if pinned == "" {
+		id, err = w.snapshot(code)
+	} else {
+		checkpoints, lookupErr := docs.git("log", "--first-parent", "--format=%H", "--grep=^"+w.trailer(code)+"$", "HEAD")
+		if lookupErr != nil {
+			return lookupErr
+		}
+		if !slices.Contains(strings.Fields(checkpoints), pinned) {
+			return errors.New("snapshot must be a full checkpoint SHA for this code on the current branch")
+		}
+		id = pinned
+	}
 	if err != nil {
 		return err
 	}
@@ -44,6 +57,20 @@ func (w workspace) deploy(rev, env string) error {
 		previous, err = docs.deploymentBase(name, env, local)
 		if err != nil {
 			return err
+		}
+	}
+	// Retrying a rollout must never publish a later editorial checkpoint.
+	if previous != "" {
+		prior, err := docs.readEvent(previous, "Deploy "+env)
+		if err != nil {
+			return err
+		}
+		if prior.code == code {
+			if pinned != "" && pinned != prior.snapshot {
+				return errors.New("already deployed with a different snapshot, use publish for corrections")
+			}
+			fmt.Printf("%s %s -> %s (already deployed)\n", env, code, prior.snapshot)
+			return nil
 		}
 	}
 	message := fmt.Sprintf("Deploy %s\n\nCode: %s\nSnapshot: %s", env, code, id)
@@ -110,44 +137,6 @@ func (r repo) record(previous, id, message string) (string, error) {
 	return r.git(append(args, "-p", id, "-m", message)...)
 }
 
-// Resolve the recorded parent, never the latest binding for the same code SHA.
-// Read fetched refs only. A deployment process controls when to refresh origin.
-func (r repo) deployedSnapshot(env string) (string, error) {
-	ref := "specko-env/" + env
-	if _, err := r.git("check-ref-format", "refs/heads/"+ref); err != nil {
-		return "", errors.New("invalid environment name")
-	}
-	remotes, err := r.git("remote")
-	if err != nil {
-		return "", err
-	}
-	prefix := "refs/heads/"
-	if strings.Contains("\n"+remotes+"\n", "\norigin\n") {
-		prefix = "refs/remotes/origin/"
-	}
-	event, err := r.lookup(prefix + ref)
-	if err != nil {
-		return "", err
-	}
-	if event == "" {
-		return "", fmt.Errorf("no deployment for %s in local refs", env)
-	}
-	info, err := r.git("log", "-1", "--format=%P%n%B", event)
-	if err != nil {
-		return "", err
-	}
-	parents, body, _ := strings.Cut(info, "\n")
-	ids := strings.Fields(parents)
-	if len(ids) < 1 || len(ids) > 2 {
-		return "", errors.New("invalid deployment parents")
-	}
-	id := ids[len(ids)-1]
-	if !strings.HasPrefix(body, "Deploy "+env+"\n\nCode: ") || !strings.HasSuffix(body, "\nSnapshot: "+id) {
-		return "", errors.New("invalid deployment record")
-	}
-	return id, nil
-}
-
 // Inspect the last fetched environment pins without mutating refs.
 func (w workspace) deployments(env string) error {
 	if w.ID == "" || !validID.MatchString(env) {
@@ -168,15 +157,12 @@ func (w workspace) deployments(env string) error {
 		if !ok || suffix != env {
 			continue
 		}
-		snapshot, err := w.docs.deployedSnapshot(w.project + "/" + key)
+		snapshot, err := w.docs.releaseView(w.project + "/" + key)
 		if err != nil {
 			return err
 		}
-		code, err := w.docs.git("log", "-1", "--format=%(trailers:key=Code,valueonly)", ref)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("%s/%s %s code=%s snapshot=%s\n", w.project, component, env, code, snapshot)
+
+		fmt.Printf("%s/%s %s code=%s snapshot=%s published=%s\n", w.project, component, env, snapshot.code, snapshot.snapshot, snapshot.effective)
 	}
 	return nil
 }

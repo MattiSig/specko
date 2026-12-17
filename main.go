@@ -25,6 +25,8 @@ const usage = `Specko · Git-backed product knowledge
   specko show [REV [PATH]]           List or read files from an exact checkpoint
   specko diff BEFORE [AFTER]         Compare checkpoints (AFTER defaults to HEAD)
   specko deployments NAME            List project deployment pins in this source
+  specko publish --env NAME          Publish a synced correction for deployed HEAD
+  specko publication --env NAME      Inspect deployment and effective knowledge
   specko deploy REV --env NAME       Record a rollout or rollback
   specko index                       Index local Markdown (no init required)
   specko search QUERY                Find relevant sections
@@ -152,17 +154,24 @@ func (w workspace) execute(cmd string, args []string) error {
 			}
 			return docs.print("diff", before, after, "--")
 		}
+	case "publish", "publication":
+		return w.publication(cmd, args)
 	case "deployments":
 		if len(args) == 1 {
 			return w.deployments(args[0])
 		}
 	case "deploy":
+		pinned := ""
+		if len(args) == 5 && args[3] == "--snapshot" && args[4] != "" {
+			pinned = args[4]
+			args = args[:3]
+		}
 		if len(args) == 3 {
 			if args[1] == "--env" {
-				return w.deploy(args[0], args[2])
+				return w.deploy(args[0], args[2], pinned)
 			}
 			if args[0] == "--env" {
-				return w.deploy(args[2], args[1])
+				return w.deploy(args[2], args[1], pinned)
 			}
 		}
 	}

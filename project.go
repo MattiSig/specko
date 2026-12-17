@@ -300,7 +300,7 @@ func projectRun(app repo, p project, cmd string, args []string) error {
 			}
 			continue
 		}
-		if w.Readonly && (cmd == "checkpoint" || cmd == "deploy" || cmd == "change") {
+		if w.Readonly && (cmd == "checkpoint" || cmd == "deploy" || cmd == "publish" || cmd == "change") {
 			return errors.New("source is read-only")
 		}
 		if cmd == "status" {

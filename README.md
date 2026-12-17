@@ -40,7 +40,7 @@ Run in a Git checkout with Markdown and no specko.yml. No migration or model key
     specko context "resolve a knowledge conflict" --budget 2000
     specko mcp
 
-The last command starts a read-only stdio server for a trusted agent. Use a **separate restricted process** for customer-facing chat, such as `specko mcp --env production --help-dir help`. It serves approved public articles from the recorded deployment. See [retrieval and chatbot setup](docs/retrieval.md) for branch selection, cache privacy, local embeddings and MCP configuration.
+The last command starts a read-only stdio server for a trusted agent. Use a **separate restricted process** for customer-facing chat, such as `specko mcp --env production --help-dir help`. It serves approved public articles from the effective publication for the recorded deployment. See [retrieval and chatbot setup](docs/retrieval.md) for branch selection, cache privacy, local embeddings and MCP configuration.
 
 ## Start a single-source companion without specko.yml
 
@@ -97,6 +97,19 @@ git -C "$(specko path)" log --first-parent --oneline specko-env/production
 ```
 
 Use the exact deployed application SHA. No tag needed. This records the rollout and pushes its knowledge history if origin exists. It never deploys the application. The same command with an older SHA records a rollback. Use a single ordered deployment writer per environment.
+
+## Publish a knowledge-only correction
+
+On a named branch at the deployed app SHA, review the entire knowledge snapshot and run these commands.
+
+```sh
+specko checkpoint -m "Clarify invitation expiry"
+specko sync
+specko publish --env production
+specko publication --env production
+```
+
+This changes what refreshed environment readers see without recording an application rollout. For future features, retain the knowledge on a separate branch until release. See [release selection, rollback and scheduled jobs](docs/publication.md).
 
 Read the [CLI contract and recovery guide](docs/cli.md) before a team pilot. Try `specko crawl` in a true-color terminal for the mascot.
 
