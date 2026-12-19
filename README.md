@@ -16,6 +16,8 @@ go install github.com/MattiSig/specko@latest
 
 Add your Go bin directory to PATH if needed. To build directly from a checkout, run `go build -o specko .`. The binary bundles the Go MCP SDK and Goldmark and uses the installed Git CLI. The optional animation uses stty for terminal size when available.
 
+For hosted agents without a machine-wide Git login, see the optional [Specko GitHub App](docs/github-app.md). The local CLI still works with ordinary Git.
+
 **Already have an in-repo .specko directory?** Back it up, close editors and run `specko migrate` before using the new version. See [storage and recovery](docs/storage.md) for limitations.
 
 ## Explore Specko itself
