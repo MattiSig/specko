@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -54,9 +55,16 @@ func parseKey(b []byte) (*rsa.PrivateKey, error) {
 }
 
 func newGitHub(c config, key *rsa.PrivateKey) github {
-	return github{base: gitHubAPI, client: &http.Client{Timeout: 10 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		appID: c.AppID, installationID: c.InstallationID, key: key}
+	return github{
+		base: gitHubAPI,
+		client: &http.Client{
+			Timeout:       10 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		appID:          c.AppID,
+		installationID: c.InstallationID,
+		key:            key,
+	}
 }
 
 func (g github) appJWT() (string, error) {
@@ -215,6 +223,7 @@ type treeEntry struct {
 	Type string `json:"type"`
 	SHA  string `json:"sha"`
 }
+
 type gitTree struct {
 	SHA       string      `json:"sha"`
 	Truncated bool        `json:"truncated"`
@@ -224,42 +233,45 @@ type gitTree struct {
 // Preserve the mode of an existing file without replacing symlinks,
 // submodules, directories or non-directory ancestors with text.
 func (g github) fileMode(ctx context.Context, r repository, token, root, file string, cache map[string]gitTree) (string, error) {
-	for i, part := range strings.Split(file, "/") {
-		last := i == strings.Count(file, "/")
-		if !shaPattern.MatchString(root) {
-			return "", errors.New("invalid Git tree reference")
+	parts := strings.Split(file, "/")
+	for i, part := range parts {
+		tree, err := g.loadTree(ctx, r, token, root, cache)
+		if err != nil {
+			return "", err
 		}
-		t, ok := cache[root]
-		if !ok {
-			if err := g.api(ctx, http.MethodGet, "/repos/"+r.Name+"/git/trees/"+root, token, nil, &t); err != nil {
-				return "", err
-			}
-			if t.SHA != root || t.Truncated {
-				return "", errors.New("cannot verify the destination tree")
-			}
-			cache[root] = t
-		}
-		found := false
-		for _, e := range t.Entries {
-			if e.Path != part {
-				continue
-			}
-			found = true
-			if last {
-				if e.Type != "blob" || (e.Mode != "100644" && e.Mode != "100755") {
-					return "", errors.New("destination is not a regular file")
-				}
-				return e.Mode, nil
-			}
-			if e.Type != "tree" || e.Mode != "040000" {
-				return "", errors.New("destination ancestor is not a regular directory")
-			}
-			root = e.SHA
-			break
-		}
-		if !found {
+		index := slices.IndexFunc(tree.Entries, func(entry treeEntry) bool { return entry.Path == part })
+		if index < 0 {
 			return "100644", nil
 		}
+		entry := tree.Entries[index]
+		if i == len(parts)-1 {
+			if entry.Type != "blob" || (entry.Mode != "100644" && entry.Mode != "100755") {
+				return "", errors.New("destination is not a regular file")
+			}
+			return entry.Mode, nil
+		}
+		if entry.Type != "tree" || entry.Mode != "040000" {
+			return "", errors.New("destination ancestor is not a regular directory")
+		}
+		root = entry.SHA
 	}
 	return "", errors.New("invalid destination path")
+}
+
+func (g github) loadTree(ctx context.Context, r repository, token, sha string, cache map[string]gitTree) (gitTree, error) {
+	if tree, ok := cache[sha]; ok {
+		return tree, nil
+	}
+	if !shaPattern.MatchString(sha) {
+		return gitTree{}, errors.New("invalid Git tree reference")
+	}
+	var tree gitTree
+	if err := g.api(ctx, http.MethodGet, "/repos/"+r.Name+"/git/trees/"+sha, token, nil, &tree); err != nil {
+		return gitTree{}, err
+	}
+	if tree.SHA != sha || tree.Truncated || tree.Entries == nil {
+		return gitTree{}, errors.New("cannot verify the destination tree")
+	}
+	cache[sha] = tree
+	return tree, nil
 }
