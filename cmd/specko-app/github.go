@@ -102,7 +102,9 @@ func (g github) api(ctx context.Context, method, name, auth string, in, out any)
 	if err != nil {
 		return errors.New("invalid GitHub request")
 	}
-	req.Header.Set("Authorization", "Bearer "+auth)
+	if auth != "" {
+		req.Header.Set("Authorization", "Bearer "+auth)
+	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
 	req.Header.Set("User-Agent", "Specko-GitHub-App")

@@ -1,0 +1,6 @@
+**
+!go.mod
+!go.sum
+!cmd/
+!cmd/specko-app/
+!cmd/specko-app/*.go
