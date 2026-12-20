@@ -17,6 +17,9 @@ func protectedToken(t string) bool {
 }
 
 func run(args []string) error {
+	if len(args) == 0 && os.Getenv("SPECKO_PAIRS") != "" {
+		return runHosted()
+	}
 	f := flag.NewFlagSet("specko-app", flag.ContinueOnError)
 	conf := f.String("config", "", "operator JSON configuration")
 	keyFile := f.String("key", "", "path to GitHub App RSA private key")

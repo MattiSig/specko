@@ -1,0 +1,11 @@
+FROM golang:1.25-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY cmd/specko-app/ ./cmd/specko-app/
+RUN CGO_ENABLED=0 go build -trimpath -o /specko-app ./cmd/specko-app
+
+FROM alpine:3.23
+RUN apk add --no-cache ca-certificates su-exec
+COPY --from=build /specko-app /specko-app
+ENV SPECKO_SYNC_DIR=/data/specko
+ENTRYPOINT ["/bin/sh","-ec","mkdir -p /data/specko && chmod 0700 /data/specko && chown 65532:65532 /data/specko && exec su-exec 65532:65532 /specko-app"]

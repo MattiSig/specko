@@ -208,7 +208,7 @@ func TestSyncLifecycle(t *testing.T) {
 	send("pull_request", hookSecret, 503)
 	p.Head.SHA = code
 	d.Installation.ID = 55
-	send("pull_request", hookSecret, 400)
+	send("pull_request", hookSecret, 204)
 	d.Installation.ID = 12
 	p.Head.Repo.ID = 4
 	send("pull_request", hookSecret, 503)

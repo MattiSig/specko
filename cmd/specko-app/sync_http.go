@@ -18,39 +18,7 @@ import (
 func (s service) syncHandler(next http.Handler, secret, reviewToken string, enqueue func(syncJob) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", next)
-	mux.HandleFunc("POST /sync/github", func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
-		if err != nil {
-			http.Error(w, "invalid payload", 400)
-			return
-		}
-		mac := hmac.New(sha256.New, []byte(secret))
-		mac.Write(body)
-		if !hmac.Equal([]byte(r.Header.Get("X-Hub-Signature-256")), []byte("sha256="+hex.EncodeToString(mac.Sum(nil)))) {
-			http.Error(w, "invalid signature", 401)
-			return
-		}
-		event := r.Header.Get("X-GitHub-Event")
-		if event == "ping" {
-			w.WriteHeader(204)
-			return
-		}
-		var d delivery
-		if json.Unmarshal(body, &d) != nil || d.Installation.ID != s.cfg.InstallationID {
-			http.Error(w, "invalid delivery", 400)
-			return
-		}
-		if !s.relevant(event, d) {
-			w.WriteHeader(204)
-			return
-		}
-		if err := enqueue(syncJob{Event: event, Delivery: d}); err != nil {
-			log.Printf("sync: %v", err)
-			http.Error(w, "could not accept event", 503)
-			return
-		}
-		w.WriteHeader(202)
-	})
+	mux.Handle("POST /sync/github", webhook(secret, s.relevant, enqueue))
 	mux.Handle("/sync/review/{pr}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -176,4 +144,40 @@ func (s service) process(ctx context.Context, j syncJob) error {
 		return fmt.Errorf("PR %d: %w", d.Number, err)
 	}
 	return nil
+}
+
+func webhook(secret string, accept func(string, delivery) bool, enqueue func(syncJob) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 2<<20))
+		if err != nil {
+			http.Error(w, "invalid payload", 400)
+			return
+		}
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(body)
+		if !hmac.Equal([]byte(r.Header.Get("X-Hub-Signature-256")), []byte("sha256="+hex.EncodeToString(mac.Sum(nil)))) {
+			http.Error(w, "invalid signature", 401)
+			return
+		}
+		event := r.Header.Get("X-GitHub-Event")
+		if event == "ping" {
+			w.WriteHeader(204)
+			return
+		}
+		var d delivery
+		if json.Unmarshal(body, &d) != nil {
+			http.Error(w, "invalid delivery", 400)
+			return
+		}
+		if !accept(event, d) {
+			w.WriteHeader(204)
+			return
+		}
+		if err := enqueue(syncJob{Event: event, Delivery: d}); err != nil {
+			log.Printf("sync: %v", err)
+			http.Error(w, "could not accept event", 503)
+			return
+		}
+		w.WriteHeader(202)
+	}
 }

@@ -1,6 +1,6 @@
 # Specko Sync
 
-Sync runs inside the open-source [GitHub App](github-app.md). One process handles one application and its Lore repository. Git stores files, approval pins and final bindings. A private disk holds pending deliveries. Ordinary GitHub merges work without a hook or a running developer laptop.
+Sync runs inside the open-source [GitHub App](github-app.md). The file-configured process handles one application and its Lore repository. [Railway mode](#railway-and-github-app-registration) can share one installation across components. Git stores files, approval pins and final bindings. A private disk holds pending deliveries. Ordinary GitHub merges work without a hook or a running developer laptop.
 
 ## Configure a pilot
 
@@ -73,3 +73,13 @@ jq -c .pin "$review" | curl -fsS -H "Authorization: Bearer $SPECKO_REVIEW_TOKEN"
 A 202 means the signed event was saved. A 204 means no work was needed. Check server logs and monitor the queue for `*.failed`. Jobs survive restarts. The worker retries after 15 seconds, one minute and five minutes. GitHub deliveries that never reached the queue need redelivery from the App's webhook history.
 
 After restoring permissions or supplying a missing deployment checkpoint, redeliver the event and verify the binding. Keep failed files private for diagnosis. If review is stale or files conflict after merge, inspect both versions, reconcile the intended files on current Lore and use the CLI to checkpoint the exact merged code revision with normal team review. The hosted history scan is limited to 200 first parents. Never force-push to resolve a conflict. An approval can be withdrawn before integration by deleting its protected approval ref. A later correction to already integrated text uses the regular documentation workflow.
+
+## Railway and GitHub App registration
+
+For one personal GitHub owner with a shared Lore repository, deploy `Dockerfile.railway` behind Railway HTTPS with one replica and persistent storage at `/data`. The process starts as root to initialize the volume directory and runs the service as UID 65532. The GitHub App key and webhook secret live in a private file on the volume. Restrict volume and backup access. Use `/healthz` for liveness, including during setup.
+
+Set `PORT`, `SPECKO_ORIGIN` (the exact public HTTPS origin without a trailing slash), `SPECKO_OWNER_ID` (numeric GitHub user ID), and separate random `SPECKO_APP_READ_TOKEN` and `SPECKO_REVIEW_TOKEN`. Set `SPECKO_PAIRS` to a JSON array with one entry per application, using the example configuration above without app or installation IDs, MCP write access or deployment tracking. Use distinct component names, application IDs and non-overlapping Markdown paths. These components share readers and reviewers. Use separate deployments for different audiences.
+
+Open the public origin as the intended owner. Register the private App on GitHub, return to the service, and install it on only the configured applications and Lore repository. Registration checks the returned owner ID and installation before activating the worker queues. The server verifies access to all configured repository IDs. If a repository was omitted, update GitHub's installation selection and reload the installation callback. Retain the volume across upgrades. Replacing the registration requires a deliberate operator reset.
+
+One webhook at `/sync/github` routes signed deliveries by numeric repository ID. Prefix MCP and review paths with `/components/<component>`, for example `/components/web/sync/review/42`. The hosted MCP endpoints are read-only. The ordinary CLI and file-configured service remain available.
