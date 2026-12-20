@@ -2,6 +2,8 @@
 
 The optional `specko-app` MCP service gives a hosted agent GitHub access for one Specko project/component without a machine-wide Git login. It does not replace the ordinary `specko` CLI, install hooks, host a web editor, or register itself on GitHub.
 
+For the optional server-side merge workflow, follow [Specko Sync](sync.md) as well. The instructions below cover MCP alone.
+
 ## Register and install
 
 1. In GitHub, create a **private GitHub App**. Turn off webhooks if you are not using them elsewhere. Grant repository **Contents: read and write** if this server should write in both repositories; use **read-only** if it should only read. Do not grant unrelated permissions.
@@ -55,7 +57,7 @@ Save an operator-controlled JSON configuration outside the repositories. The val
 2. Use `read_application` with an exact code SHA, or `read_lore` with exactly one of an application SHA or a Specko environment. Lore lookups use the configured branch's first-parent checkpoints or the deployment's effective publication. They never substitute the latest text for a missing binding. Reads support small UTF-8 text files, not raw dumps or arbitrary repositories.
 3. Review the intended files and call `write_application` with the exact write-branch head in `expected_head`, a one-line message, and the changed text files. Then call `checkpoint_lore` with the returned app commit and the Lore branch's own expected head. A checkpoint may contain no file changes. Ordinary review and merge are separate. Get a fresh head and review again if either write conflicts; never blindly retry an ambiguous response.
 4. App and Lore calls each make one normal, fast-forward commit to their own configured branch. They are **not** a cross-repository transaction. A successful app commit is not rolled back if the Lore checkpoint fails. Reading a reviewed snapshot from the read branch requires that the exact checkpoint be preserved in its first-parent history. When merging a Lore review branch, fast-forward if possible or record a fresh checkpoint on the read branch.
-5. The GitHub adapter does not publish knowledge, update release pins, dispatch app deployments, or request PR approval. A normal push can trigger configured repository automation. Keep credentials, live records and unreviewed private material out of committed text. This beta bounds history scans and batch sizes; use the local CLI if an older checkpoint falls outside the hosted search limit.
+5. The MCP adapter does not publish knowledge, update release pins, dispatch app deployments, or request PR approval. A normal push can trigger configured repository automation. Keep credentials, live records and unreviewed private material out of committed text. This beta bounds history scans and batch sizes; use the local CLI if an older checkpoint falls outside the hosted search limit.
 
 ## Verify
 

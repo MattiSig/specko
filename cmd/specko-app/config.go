@@ -28,13 +28,20 @@ type repository struct {
 	AllowWriteToReadBranch bool     `json:"allow_write_to_read_branch,omitempty"`
 }
 
+type syncConfig struct {
+	Paths       []string `json:"paths"`
+	Prefixes    []string `json:"prefixes"`
+	Environment string   `json:"environment,omitempty"`
+}
+
 type config struct {
-	AppID          string     `json:"app_id"`
-	InstallationID int64      `json:"installation_id"`
-	Project        string     `json:"project"`
-	Component      string     `json:"component"`
-	Application    repository `json:"application"`
-	Lore           repository `json:"lore"`
+	Sync           *syncConfig `json:"sync,omitempty"`
+	AppID          string      `json:"app_id"`
+	InstallationID int64       `json:"installation_id"`
+	Project        string      `json:"project"`
+	Component      string      `json:"component"`
+	Application    repository  `json:"application"`
+	Lore           repository  `json:"lore"`
 }
 
 func safePath(p string) bool {
@@ -51,7 +58,7 @@ func safePath(p string) bool {
 
 func safeBranch(b string) bool {
 	return safePath(b) && !strings.Contains(b, "..") && !strings.HasPrefix(b, "-") &&
-		!strings.HasPrefix(b, "specko-env/") && !strings.HasPrefix(b, "specko-pub/")
+		!strings.HasPrefix(b, "specko-approved/") && !strings.HasPrefix(b, "specko-env/") && !strings.HasPrefix(b, "specko-pub/")
 }
 
 func (c config) validate() error {
@@ -72,7 +79,25 @@ func (c config) validate() error {
 	if err := c.Lore.validate(); err != nil {
 		return fmt.Errorf("lore: %w", err)
 	}
+	if c.Sync != nil {
+		if c.Sync.Environment != "" && !idPattern.MatchString(c.Sync.Environment) {
+			return errors.New("invalid sync environment")
+		}
+		if err := c.syncTarget().validate(); err != nil {
+			return fmt.Errorf("sync: %w", err)
+		}
+	}
 	return nil
+}
+
+// Sync permissions are independent of MCP writes.
+func (c config) syncTarget() repository {
+	r := c.Lore
+	r.WriteBranch = r.ReadBranch
+	r.AllowWriteToReadBranch = true
+	r.WritePaths = c.Sync.Paths
+	r.WritePrefixes = c.Sync.Prefixes
+	return r
 }
 
 func (r repository) validate() error {

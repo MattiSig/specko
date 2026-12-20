@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -54,9 +55,25 @@ func run(args []string) error {
 		return err
 	}
 	s := service{cfg: c, gh: newGitHub(c, k)}
+	handler := s.handler(read, write)
+	if c.Sync != nil {
+		secret, review := os.Getenv("SPECKO_WEBHOOK_SECRET"), os.Getenv("SPECKO_REVIEW_TOKEN")
+		if !protectedToken(secret) || !protectedToken(review) || secret == review || secret == read || secret == write || review == read || review == write {
+			return errors.New("sync requires distinct strong webhook and review secrets")
+		}
+		queue, err := openQueue(os.Getenv("SPECKO_SYNC_DIR"))
+		if err != nil {
+			return err
+		}
+		s.approvalKey = []byte(review)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go queue.run(ctx, s.process)
+		handler = s.syncHandler(handler, secret, review, queue.add)
+	}
 	httpServer := http.Server{
 		Addr:              *listen,
-		Handler:           s.handler(read, write),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      50 * time.Second,
