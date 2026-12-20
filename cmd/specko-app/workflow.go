@@ -10,8 +10,9 @@ import (
 const checkpointLimit = 200
 
 type service struct {
-	cfg config
-	gh  github
+	approvalKey []byte
+	cfg         config
+	gh          github
 }
 
 type appRead struct {

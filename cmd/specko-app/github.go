@@ -136,6 +136,10 @@ func (g github) api(ctx context.Context, method, name, auth string, in, out any)
 }
 
 func (g github) token(ctx context.Context, level string, repositories ...int64) (string, error) {
+	return g.scopedToken(ctx, map[string]string{"contents": level}, repositories...)
+}
+
+func (g github) scopedToken(ctx context.Context, permissions map[string]string, repositories ...int64) (string, error) {
 	jwt, err := g.appJWT()
 	if err != nil {
 		return "", err
@@ -143,7 +147,7 @@ func (g github) token(ctx context.Context, level string, repositories ...int64) 
 	in := struct {
 		IDs         []int64           `json:"repository_ids"`
 		Permissions map[string]string `json:"permissions"`
-	}{repositories, map[string]string{"contents": level}}
+	}{repositories, permissions}
 	var out struct {
 		Token string `json:"token"`
 	}
@@ -233,29 +237,40 @@ type gitTree struct {
 // Preserve the mode of an existing file without replacing symlinks,
 // submodules, directories or non-directory ancestors with text.
 func (g github) fileMode(ctx context.Context, r repository, token, root, file string, cache map[string]gitTree) (string, error) {
+	entry, err := g.fileEntry(ctx, r, token, root, file, cache)
+	if err != nil {
+		return "", err
+	}
+	if entry.Mode == "" {
+		return "100644", nil
+	}
+	return entry.Mode, nil
+}
+
+func (g github) fileEntry(ctx context.Context, r repository, token, root, file string, cache map[string]gitTree) (treeEntry, error) {
 	parts := strings.Split(file, "/")
 	for i, part := range parts {
 		tree, err := g.loadTree(ctx, r, token, root, cache)
 		if err != nil {
-			return "", err
+			return treeEntry{}, err
 		}
 		index := slices.IndexFunc(tree.Entries, func(entry treeEntry) bool { return entry.Path == part })
 		if index < 0 {
-			return "100644", nil
+			return treeEntry{}, nil
 		}
 		entry := tree.Entries[index]
 		if i == len(parts)-1 {
 			if entry.Type != "blob" || (entry.Mode != "100644" && entry.Mode != "100755") {
-				return "", errors.New("destination is not a regular file")
+				return treeEntry{}, errors.New("destination is not a regular file")
 			}
-			return entry.Mode, nil
+			return entry, nil
 		}
 		if entry.Type != "tree" || entry.Mode != "040000" {
-			return "", errors.New("destination ancestor is not a regular directory")
+			return treeEntry{}, errors.New("destination ancestor is not a regular directory")
 		}
 		root = entry.SHA
 	}
-	return "", errors.New("invalid destination path")
+	return treeEntry{}, errors.New("invalid destination path")
 }
 
 func (g github) loadTree(ctx context.Context, r repository, token, sha string, cache map[string]gitTree) (gitTree, error) {

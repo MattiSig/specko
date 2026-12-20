@@ -1,0 +1,10 @@
+FROM golang:1.25-alpine AS build
+RUN --mount=type=bind,target=/src cd /src && CGO_ENABLED=0 go build -trimpath -o /specko-app ./cmd/specko-app && mkdir -m 0700 /queue
+
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /specko-app /specko-app
+COPY --from=build --chown=65532:65532 /queue/ /queue/
+USER 65532:65532
+ENV SPECKO_SYNC_DIR=/queue
+ENTRYPOINT ["/specko-app"]
